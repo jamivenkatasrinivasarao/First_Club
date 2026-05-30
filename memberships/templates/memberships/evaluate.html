@@ -1,0 +1,208 @@
+{% extends 'memberships/base.html' %}
+{% block title %}— Evaluate Tier{% endblock %}
+{% block nav_eval %}active{% endblock %}
+
+{% block content %}
+<div class="page-title">📊 Evaluate & Auto-Upgrade Tier</div>
+<div class="page-sub">Simulate your monthly order activity — the system automatically assigns your qualifying tier</div>
+
+{% if not subscription or not subscription.is_active %}
+<div class="card" style="text-align:center;padding:3rem;">
+  <div style="font-size:3rem;margin-bottom:1rem;">⚠️</div>
+  <div style="font-size:1.1rem;font-weight:700;color:#fff;margin-bottom:.5rem;">No Active Subscription</div>
+  <div style="color:var(--muted);margin-bottom:1.5rem;font-size:.9rem;">You need an active membership first.</div>
+  <a href="/subscribe/" class="btn btn-primary">Get a Membership</a>
+</div>
+{% else %}
+
+<div class="g2">
+
+  <!-- ── INPUT FORM ── -->
+  <div class="card">
+    <div class="card-title">🧪 Simulate Order Activity</div>
+    <p style="color:var(--muted);font-size:.86rem;margin-bottom:1.4rem;">
+      Enter your order stats for this month. The system checks all tier rules and assigns the highest qualifying tier.
+    </p>
+
+    <div class="form-group">
+      <label>Number of Orders (this month)</label>
+      <input class="form-control" type="number" id="orderCount" placeholder="e.g. 5" min="0" oninput="previewTier()"/>
+      <div style="font-size:.76rem;color:var(--muted);margin-top:.3rem;">How many orders have you placed this month?</div>
+    </div>
+
+    <div class="form-group">
+      <label>Total Spend ₹ (this month)</label>
+      <input class="form-control" type="number" id="totalSpend" placeholder="e.g. 2500" min="0" step="0.01" oninput="previewTier()"/>
+      <div style="font-size:.76rem;color:var(--muted);margin-top:.3rem;">Total value of all orders this month in INR</div>
+    </div>
+
+    <div class="form-group">
+      <label>Cohort Identifier <span style="color:var(--muted);font-weight:400;">(optional)</span></label>
+      <input class="form-control" type="text" id="cohort" placeholder="e.g. vip_cohort" oninput="previewTier()"/>
+      <div style="font-size:.76rem;color:var(--muted);margin-top:.3rem;">Leave blank if you don't belong to a special cohort</div>
+    </div>
+
+    <button class="btn btn-primary btn-block" onclick="doEvaluate()" id="evalBtn">⚡ Evaluate & Update My Tier</button>
+
+    <!-- LIVE PREVIEW -->
+    <div id="livePreview" style="margin-top:1.1rem;display:none;padding:.9rem;background:var(--input);border-radius:9px;">
+      <div style="font-size:.76rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.5rem;">Live Preview — Likely Tier</div>
+      <div id="previewText" style="font-size:.95rem;font-weight:700;color:#fff;"></div>
+    </div>
+  </div>
+
+  <!-- ── TIER RULES REFERENCE ── -->
+  <div class="card">
+    <div class="card-title">📋 Tier Qualification Rules</div>
+    <p style="color:var(--muted);font-size:.86rem;margin-bottom:1.2rem;">
+      These are the criteria for each tier. The highest tier you qualify for will be assigned.
+    </p>
+
+    {% for tier in tiers %}
+    {% with tn=tier.name|lower %}
+    <div style="margin-bottom:1rem;padding:1rem;border-radius:10px;border:1px solid var(--border);
+      {% if 'silver' in tn %}background:rgba(176,190,197,.05);{% elif 'gold' in tn %}background:rgba(255,215,0,.05);{% elif 'platinum' in tn %}background:rgba(226,226,226,.05);{% else %}background:var(--input);{% endif %}
+      {% if tier.id == subscription.tier.id %}border-color:var(--primary);{% endif %}">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;">
+        <span style="font-weight:700;font-size:.95rem;
+          color:{% if 'silver' in tn %}var(--silver){% elif 'gold' in tn %}var(--gold){% elif 'platinum' in tn %}var(--platinum){% else %}#fff{% endif %};">
+          {{ tier.name }}
+          {% if tier.id == subscription.tier.id %}<span style="font-size:.72rem;color:var(--primary);font-weight:600;margin-left:.5rem;">← CURRENT</span>{% endif %}
+        </span>
+        <span style="font-size:.78rem;color:var(--muted);">Rank {{ tier.rank }}</span>
+      </div>
+      {% if tier.rules.all %}
+        {% for rule in tier.rules.all %}
+        <div style="font-size:.8rem;color:var(--muted);display:flex;align-items:center;gap:.4rem;margin-bottom:.2rem;">
+          <span style="color:var(--info);">▸</span>
+          {% if rule.criteria_type == 'ORDER_COUNT' %}Min {{ rule.value_threshold }} orders/month
+          {% elif rule.criteria_type == 'TOTAL_SPEND' %}Min ₹{{ rule.value_threshold }} spend/month
+          {% elif rule.criteria_type == 'USER_COHORT' %}Member of cohort: <strong style="color:#fff;">{{ rule.value_threshold }}</strong>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}
+        <div style="font-size:.8rem;color:var(--muted);">Default base tier — no criteria required</div>
+      {% endif %}
+      <div style="margin-top:.5rem;font-size:.78rem;color:var(--muted);">
+        {{ tier.discount_percentage }}% discount
+        {% if tier.free_delivery %} · Free delivery{% endif %}
+        {% if tier.early_access %} · Early access{% endif %}
+        {% if tier.priority_support %} · Priority support{% endif %}
+      </div>
+    </div>
+    {% endwith %}
+    {% endfor %}
+  </div>
+
+</div>
+
+<!-- RESULT PANEL -->
+<div id="evalResult" style="margin-top:1.2rem;display:none;"></div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Tier rules from server for live preview
+const tierRules = [
+  {% for tier in tiers %}
+  {
+    id: {{ tier.id }},
+    name: "{{ tier.name }}",
+    rank: {{ tier.rank }},
+    discount: "{{ tier.discount_percentage }}",
+    rules: [{% for r in tier.rules.all %}{"type":"{{ r.criteria_type }}","val":"{{ r.value_threshold }}"}{% if not forloop.last %},{% endif %}{% endfor %}]
+  }{% if not forloop.last %},{% endif %}
+  {% endfor %}
+];
+
+function previewTier(){
+  const count = parseInt(document.getElementById('orderCount').value)||0;
+  const spend = parseFloat(document.getElementById('totalSpend').value)||0;
+  const cohort= document.getElementById('cohort').value.trim();
+  const preview= document.getElementById('livePreview');
+  const text  = document.getElementById('previewText');
+
+  if(count===0 && spend===0 && !cohort){ preview.style.display='none'; return; }
+
+  // Sort tiers highest rank first
+  const sorted=[...tierRules].sort((a,b)=>b.rank-a.rank);
+  let matched=sorted[sorted.length-1]; // fallback base
+
+  for(const tier of sorted){
+    if(!tier.rules.length) continue;
+    let ok=true;
+    for(const r of tier.rules){
+      if(r.type==='ORDER_COUNT' && count<parseInt(r.val)) ok=false;
+      if(r.type==='TOTAL_SPEND' && spend<parseFloat(r.val)) ok=false;
+      if(r.type==='USER_COHORT' && cohort!==r.val) ok=false;
+    }
+    if(ok){ matched=tier; break; }
+  }
+
+  preview.style.display='block';
+  const color=matched.name.toLowerCase().includes('gold')?'var(--gold)':
+               matched.name.toLowerCase().includes('silver')?'var(--silver)':
+               matched.name.toLowerCase().includes('platinum')?'var(--platinum)':'#fff';
+  text.innerHTML=`You qualify for: <span style="color:${color};">${matched.name}</span> (${matched.discount}% discount)`;
+}
+
+async function doEvaluate(){
+  const order_count = parseInt(document.getElementById('orderCount').value)||0;
+  const total_spend = parseFloat(document.getElementById('totalSpend').value)||0;
+  const cohort      = document.getElementById('cohort').value.trim()||null;
+
+  const btn=document.getElementById('evalBtn');
+  btn.disabled=true; btn.textContent='Evaluating…';
+
+  const r=await api('/api/evaluate-tier/','POST',{order_count, total_spend, cohort});
+  const box=document.getElementById('evalResult');
+  box.style.display='block';
+
+  if(r.ok){
+    const d=r.data;
+    const tn=d.tier.name.toLowerCase();
+    const color=tn.includes('gold')?'var(--gold)':tn.includes('silver')?'var(--silver)':tn.includes('platinum')?'var(--platinum)':'#fff';
+    toast('Tier evaluated and updated!');
+    box.innerHTML=`
+      <div class="card" style="background:rgba(0,214,143,.06);border-color:rgba(0,214,143,.3);">
+        <div style="font-size:1rem;font-weight:700;color:var(--success);margin-bottom:1rem;">✅ Tier Evaluation Complete</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1rem;">
+          <div>
+            <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.3rem;">Assigned Tier</div>
+            <div style="font-size:1.2rem;font-weight:800;color:${color};">${d.tier.name}</div>
+          </div>
+          <div>
+            <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.3rem;">Discount</div>
+            <div style="font-size:1.2rem;font-weight:800;color:var(--gold);">${d.tier.discount_percentage}%</div>
+          </div>
+          <div>
+            <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.3rem;">Free Delivery</div>
+            <div style="font-size:1rem;font-weight:700;color:${d.tier.free_delivery?'var(--success)':'var(--muted)'};">${d.tier.free_delivery?'✓ Yes':'✗ No'}</div>
+          </div>
+          <div>
+            <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.3rem;">Early Access</div>
+            <div style="font-size:1rem;font-weight:700;color:${d.tier.early_access?'var(--success)':'var(--muted)'};">${d.tier.early_access?'✓ Yes':'✗ No'}</div>
+          </div>
+          <div>
+            <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.3rem;">Priority Support</div>
+            <div style="font-size:1rem;font-weight:700;color:${d.tier.priority_support?'var(--success)':'var(--muted)'};">${d.tier.priority_support?'✓ Yes':'✗ No'}</div>
+          </div>
+          <div>
+            <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.3rem;">Plan</div>
+            <div style="font-size:1rem;font-weight:700;color:#fff;">${d.plan.display}</div>
+          </div>
+        </div>
+        <a href="/" class="btn btn-success btn-sm" style="margin-top:1.2rem;">View Profile →</a>
+      </div>`;
+    setTimeout(()=>location.reload(),3000);
+  } else {
+    toast(r.data.error||'Failed',false);
+    box.innerHTML=`<div class="alert alert-error">❌ ${r.data.error||'Evaluation failed'}</div>`;
+  }
+  btn.disabled=false; btn.textContent='⚡ Evaluate & Update My Tier';
+}
+</script>
+{% endblock %}

@@ -1,0 +1,123 @@
+{% extends 'memberships/base.html' %}
+{% block title %}— Subscribe{% endblock %}
+{% block nav_sub %}active{% endblock %}
+
+{% block content %}
+<div class="page-title">🛒 Choose Your Membership</div>
+<div class="page-sub">Pick a plan and a tier to unlock your FirstClub benefits</div>
+
+<!-- STEP 1: PLAN -->
+<div class="section-label">Step 1 — Choose a Plan</div>
+<div class="select-grid">
+  {% for plan in plans %}
+  <div class="select-card" id="plan-{{ plan.id }}" onclick="pickPlan({{ plan.id }}, '{{ plan.get_name_display }}', {{ plan.price }})">
+    <div class="tick">✓</div>
+    <div class="sc-label">Plan</div>
+    <div class="sc-name">{{ plan.get_name_display }}</div>
+    <div class="sc-price">₹{{ plan.price }} <small>/ {{ plan.duration_days }} days</small></div>
+    <div class="sc-detail">
+      {% if plan.name == 'MONTHLY' %}Best to get started
+      {% elif plan.name == 'QUARTERLY' %}Most popular choice
+      {% else %}Best value — longest validity{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- STEP 2: TIER -->
+<div class="section-label">Step 2 — Choose a Tier</div>
+<div class="select-grid">
+  {% for tier in tiers %}
+  {% with tn=tier.name|lower %}
+  <div class="select-card
+    {% if 'silver' in tn %}tier-silver{% elif 'gold' in tn %}tier-gold{% elif 'platinum' in tn %}tier-platinum{% endif %}"
+    id="tier-{{ tier.id }}"
+    onclick="pickTier({{ tier.id }}, '{{ tier.name }}')">
+    <div class="tick">✓</div>
+    <div class="sc-label">Tier {{ tier.rank }}</div>
+    <div class="sc-name">{{ tier.name }}</div>
+    <div class="sc-price">{{ tier.discount_percentage }}% <small>discount</small></div>
+    <div class="sc-detail" style="margin-top:.5rem;">
+      {% if tier.free_delivery %}<span style="color:var(--success);">✓</span>{% else %}<span style="color:var(--muted);">✗</span>{% endif %} Free Delivery<br>
+      {% if tier.early_access %}<span style="color:var(--success);">✓</span>{% else %}<span style="color:var(--muted);">✗</span>{% endif %} Early Access<br>
+      {% if tier.priority_support %}<span style="color:var(--success);">✓</span>{% else %}<span style="color:var(--muted);">✗</span>{% endif %} Priority Support
+    </div>
+  </div>
+  {% endwith %}
+  {% endfor %}
+</div>
+
+<!-- SUMMARY BAR -->
+<div class="card" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;background:rgba(255,107,53,.07);border-color:rgba(255,107,53,.25);">
+  <div id="summary" style="color:var(--muted);font-size:.9rem;">← Select a plan and tier to continue</div>
+  <button class="btn btn-primary" id="subBtn" onclick="doSubscribe()" disabled>🚀 Subscribe Now</button>
+</div>
+
+<!-- RESULT -->
+<div id="subResult" style="margin-top:1rem;display:none;"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let selPlan=null, selTier=null, selPlanName='', selTierName='';
+
+function pickPlan(id, name, price){
+  document.querySelectorAll('.select-card').forEach(c=>{
+    if(c.id.startsWith('plan-')) c.classList.remove('active');
+  });
+  document.getElementById('plan-'+id).classList.add('active');
+  selPlan=id; selPlanName=`${name} — ₹${price}`;
+  updateSummary();
+}
+
+function pickTier(id, name){
+  document.querySelectorAll('.select-card').forEach(c=>{
+    if(c.id.startsWith('tier-')) c.classList.remove('active');
+  });
+  document.getElementById('tier-'+id).classList.add('active');
+  selTier=id; selTierName=name;
+  updateSummary();
+}
+
+function updateSummary(){
+  const btn=document.getElementById('subBtn');
+  const sum=document.getElementById('summary');
+  if(selPlan && selTier){
+    btn.disabled=false;
+    sum.innerHTML=`<strong style="color:#fff;">📦 ${selPlanName}</strong> &nbsp;+&nbsp; <strong style="color:#fff;">${selTierName} Tier</strong>`;
+  } else {
+    btn.disabled=true;
+    sum.textContent='← Select a plan and tier to continue';
+  }
+}
+
+async function doSubscribe(){
+  document.getElementById('subBtn').disabled=true;
+  document.getElementById('subBtn').textContent='Processing…';
+  const r=await api('/api/subscribe/','POST',{plan_id:selPlan, tier_id:selTier});
+  const box=document.getElementById('subResult');
+  box.style.display='block';
+  if(r.ok){
+    toast('Subscribed successfully! 🎉');
+    box.innerHTML=`
+      <div class="card alert-success" style="background:rgba(0,214,143,.07);border-color:rgba(0,214,143,.3);">
+        <div style="font-size:1rem;font-weight:700;color:var(--success);margin-bottom:.7rem;">✅ Subscription Activated!</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;font-size:.88rem;">
+          <div style="color:var(--muted);">Plan</div><div style="color:#fff;font-weight:600;">${r.data.plan.display}</div>
+          <div style="color:var(--muted);">Tier</div><div style="color:#fff;font-weight:600;">${r.data.tier.name}</div>
+          <div style="color:var(--muted);">Discount</div><div style="color:var(--gold);font-weight:600;">${r.data.tier.discount_percentage}%</div>
+          <div style="color:var(--muted);">Expires</div><div style="color:#fff;font-weight:600;">${r.data.expiry_date}</div>
+          <div style="color:var(--muted);">Free Delivery</div><div style="color:#fff;font-weight:600;">${r.data.tier.free_delivery?'✓ Yes':'✗ No'}</div>
+          <div style="color:var(--muted);">Days</div><div style="color:#fff;font-weight:600;">${r.data.days_left} days</div>
+        </div>
+        <a href="/" class="btn btn-success btn-sm" style="margin-top:1rem;">View Profile →</a>
+      </div>`;
+  } else {
+    toast(r.data.error||'Failed',false);
+    box.innerHTML=`<div class="alert alert-error">❌ ${r.data.error||'Something went wrong'}</div>`;
+    document.getElementById('subBtn').disabled=false;
+    document.getElementById('subBtn').textContent='🚀 Subscribe Now';
+  }
+}
+</script>
+{% endblock %}

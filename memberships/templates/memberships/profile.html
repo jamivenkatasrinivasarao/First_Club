@@ -1,0 +1,246 @@
+{% extends 'memberships/base.html' %}
+{% block title %}— Profile{% endblock %}
+{% block nav_profile %}active{% endblock %}
+
+{% block content %}
+<div class="page-title">My Profile</div>
+<div class="page-sub">Your membership details, payment info and benefit summary</div>
+
+{% if not subscription %}
+<!-- NO SUBSCRIPTION -->
+<div class="card" style="text-align:center;padding:3.5rem;">
+  <div style="font-size:3.5rem;margin-bottom:1rem;">🎯</div>
+  <div style="font-size:1.2rem;font-weight:700;color:#fff;margin-bottom:.5rem;">No Active Membership</div>
+  <div style="color:var(--muted);font-size:.9rem;margin-bottom:1.5rem;">Subscribe to unlock free delivery, discounts and exclusive deals.</div>
+  <a href="/subscribe/" class="btn btn-primary">🛒 Get a Membership</a>
+</div>
+
+{% else %}
+<!-- ── TOP STATUS CARD ── -->
+<div class="card" style="background:linear-gradient(135deg,#1a1040,#1a1a35);margin-bottom:1.2rem;position:relative;overflow:hidden;">
+  <div style="position:absolute;top:-30px;right:-30px;width:150px;height:150px;background:rgba(255,107,53,.07);border-radius:50%;"></div>
+
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem;">
+    <div>
+      <div style="font-size:1.5rem;font-weight:900;color:#fff;">
+        {% with tn=subscription.tier.name|lower %}
+        {% if 'silver' in tn %}🥈{% elif 'gold' in tn %}🥇{% elif 'platinum' in tn %}💎{% else %}⚪{% endif %}
+        {% endwith %}
+        {{ subscription.tier.name }} Member
+        &nbsp;
+        {% if subscription.is_active and not subscription.is_expired %}
+          <span class="badge badge-active">ACTIVE</span>
+        {% elif subscription.is_expired %}
+          <span class="badge badge-expired">EXPIRED</span>
+        {% else %}
+          <span class="badge badge-inactive">INACTIVE</span>
+        {% endif %}
+      </div>
+      <div style="color:var(--muted);font-size:.88rem;margin-top:.4rem;">
+        {{ subscription.plan.get_name_display }} Plan &bull; ₹{{ subscription.plan.price }}
+      </div>
+    </div>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap;">
+      <a href="/modify/" class="btn btn-outline btn-sm">✏️ Edit</a>
+      <button class="btn btn-danger btn-sm" onclick="cancelSub()">✕ Cancel</button>
+    </div>
+  </div>
+
+  <!-- META GRID -->
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:1rem;">
+    {% for item in meta_items %}{% endfor %}
+    <div>
+      <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.25rem;">Plan</div>
+      <div style="font-size:.95rem;font-weight:600;color:#fff;">{{ subscription.plan.get_name_display }}</div>
+    </div>
+    <div>
+      <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.25rem;">Current Tier</div>
+      <div style="font-size:.95rem;font-weight:600;color:#fff;">{{ subscription.tier.name }}</div>
+    </div>
+    <div>
+      <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.25rem;">Discount</div>
+      <div style="font-size:.95rem;font-weight:600;color:var(--gold);">{{ subscription.tier.discount_percentage }}%</div>
+    </div>
+    <div>
+      <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.25rem;">Start Date</div>
+      <div style="font-size:.95rem;font-weight:600;color:#fff;">{{ subscription.start_date|date:"d M Y" }}</div>
+    </div>
+    <div>
+      <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.25rem;">Expiry Date</div>
+      <div style="font-size:.95rem;font-weight:600;color:#fff;">{{ subscription.expiry_date|date:"d M Y" }}</div>
+    </div>
+    <div>
+      <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.25rem;">Days Left</div>
+      <div style="font-size:.95rem;font-weight:600;color:{% if days_left < 7 %}var(--danger){% elif days_left < 20 %}var(--warning){% else %}var(--success){% endif %};">{{ days_left }} days</div>
+    </div>
+  </div>
+
+  <!-- PROGRESS BAR -->
+  {% if days_left > 0 %}
+  <div style="margin-top:1.4rem;">
+    <div style="display:flex;justify-content:space-between;font-size:.76rem;color:var(--muted);margin-bottom:.4rem;">
+      <span>Subscription progress</span><span>{{ days_left }} / {{ subscription.plan.duration_days }} days remaining</span>
+    </div>
+    <div style="height:5px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden;">
+      <div style="height:100%;width:{% widthratio days_left subscription.plan.duration_days 100 %}%;background:linear-gradient(90deg,var(--primary),var(--gold));border-radius:3px;"></div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="g2">
+
+  <!-- ── PAYMENT INFO ── -->
+  <div class="card">
+    <div class="card-title">💳 Payment Information</div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:.8rem 0;border-bottom:1px solid var(--border);">
+      <span style="color:var(--muted);font-size:.88rem;">Amount Paid</span>
+      <span style="font-size:1.1rem;font-weight:700;color:var(--success);">₹{{ subscription.plan.price }}</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:.8rem 0;border-bottom:1px solid var(--border);">
+      <span style="color:var(--muted);font-size:.88rem;">Plan Duration</span>
+      <span style="font-weight:600;color:#fff;">{{ subscription.plan.duration_days }} days</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:.8rem 0;border-bottom:1px solid var(--border);">
+      <span style="color:var(--muted);font-size:.88rem;">Payment Status</span>
+      {% if subscription.is_active and not subscription.is_expired %}
+        <span class="badge badge-active">✓ Paid</span>
+      {% else %}
+        <span class="badge badge-expired">Renewal Needed</span>
+      {% endif %}
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:.8rem 0;">
+      <span style="color:var(--muted);font-size:.88rem;">Per Day Cost</span>
+      <span style="font-weight:600;color:#fff;">₹{% widthratio subscription.plan.price subscription.plan.duration_days 1 %}/day</span>
+    </div>
+
+    <!-- UPGRADE COST CALCULATOR -->
+    <hr class="sep"/>
+    <div style="font-size:.82rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.9rem;">
+      💰 Plan Change Cost Estimator
+    </div>
+    <div class="form-group">
+      <label>Switch to Plan</label>
+      <select class="form-control" id="calcPlan" onchange="calcDiff()">
+        <option value="">-- Select a plan --</option>
+        {% for p in plans %}
+        <option value="{{ p.price }}" data-days="{{ p.duration_days }}" {% if p.id == subscription.plan.id %}disabled{% endif %}>
+          {{ p.get_name_display }} — ₹{{ p.price }} / {{ p.duration_days }}d
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div id="calcResult" style="display:none;padding:.9rem;background:var(--input);border-radius:8px;font-size:.88rem;line-height:1.8;">
+    </div>
+  </div>
+
+  <!-- ── BENEFITS ── -->
+  <div class="card">
+    <div class="card-title">🎁 Your Current Benefits</div>
+    <div style="display:flex;flex-direction:column;gap:.7rem;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:.7rem .9rem;background:var(--input);border-radius:8px;">
+        <span style="font-size:.9rem;">🚚 Free Delivery</span>
+        {% if subscription.tier.free_delivery %}
+          <span style="color:var(--success);font-weight:700;">✓ Included</span>
+        {% else %}
+          <span style="color:var(--muted);font-size:.82rem;">Not in this tier</span>
+        {% endif %}
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:.7rem .9rem;background:var(--input);border-radius:8px;">
+        <span style="font-size:.9rem;">🏷️ Discount</span>
+        <span style="color:var(--gold);font-weight:700;">{{ subscription.tier.discount_percentage }}% OFF</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:.7rem .9rem;background:var(--input);border-radius:8px;">
+        <span style="font-size:.9rem;">⚡ Early Access</span>
+        {% if subscription.tier.early_access %}
+          <span style="color:var(--success);font-weight:700;">✓ Included</span>
+        {% else %}
+          <span style="color:var(--muted);font-size:.82rem;">Not in this tier</span>
+        {% endif %}
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:.7rem .9rem;background:var(--input);border-radius:8px;">
+        <span style="font-size:.9rem;">🎧 Priority Support</span>
+        {% if subscription.tier.priority_support %}
+          <span style="color:var(--success);font-weight:700;">✓ Included</span>
+        {% else %}
+          <span style="color:var(--muted);font-size:.82rem;">Not in this tier</span>
+        {% endif %}
+      </div>
+      {% if subscription.tier.configurable_perks %}
+      <div style="padding:.7rem .9rem;background:var(--input);border-radius:8px;">
+        <div style="font-size:.9rem;margin-bottom:.4rem;">🎯 Extra Perks</div>
+        <div style="color:var(--muted);font-size:.82rem;">{{ subscription.tier.configurable_perks }}</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- TIER UPGRADE PROMPT -->
+    {% for t in tiers %}
+    {% if t.rank > subscription.tier.rank %}
+    <div style="margin-top:1.2rem;padding:.9rem;background:rgba(255,215,0,.06);border:1px solid rgba(255,215,0,.2);border-radius:10px;">
+      <div style="font-size:.82rem;color:var(--gold);font-weight:700;margin-bottom:.3rem;">⬆️ Upgrade to {{ t.name }}</div>
+      <div style="font-size:.8rem;color:var(--muted);">
+        Get {{ t.discount_percentage }}% discount
+        {% if t.free_delivery %}, free delivery{% endif %}
+        {% if t.early_access %}, early access{% endif %}
+        {% if t.priority_support %}, priority support{% endif %}
+      </div>
+      <a href="/modify/" class="btn btn-sm" style="margin-top:.7rem;background:rgba(255,215,0,.15);color:var(--gold);border:1px solid rgba(255,215,0,.3);">View Upgrade →</a>
+    </div>
+    {% if forloop.first %}{% endif %}
+    {% endif %}
+    {% endfor %}
+  </div>
+
+</div><!-- end g2 -->
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function calcDiff(){
+  const sel = document.getElementById('calcPlan');
+  const opt = sel.options[sel.selectedIndex];
+  const box = document.getElementById('calcResult');
+  if(!sel.value){box.style.display='none';return;}
+
+  const newPrice = parseFloat(sel.value);
+  const newDays  = parseInt(opt.dataset.days);
+  const oldPrice = {{ subscription.plan.price|default:0 }};
+  const diff     = newPrice - oldPrice;
+  const sign     = diff >= 0 ? '+' : '';
+  const color    = diff > 0 ? 'var(--warning)' : 'var(--success)';
+
+  box.style.display='block';
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;margin-bottom:.4rem;">
+      <span style="color:var(--muted);">Current plan cost</span>
+      <span style="color:#fff;font-weight:600;">₹${oldPrice}</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-bottom:.4rem;">
+      <span style="color:var(--muted);">New plan cost</span>
+      <span style="color:#fff;font-weight:600;">₹${newPrice}</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-bottom:.4rem;">
+      <span style="color:var(--muted);">New duration</span>
+      <span style="color:#fff;font-weight:600;">${newDays} days</span>
+    </div>
+    <hr style="border:none;border-top:1px solid var(--border);margin:.5rem 0;"/>
+    <div style="display:flex;justify-content:space-between;">
+      <span style="color:var(--muted);">Difference to pay</span>
+      <span style="font-size:1.1rem;font-weight:800;color:${color};">${sign}₹${Math.abs(diff).toFixed(2)}</span>
+    </div>
+    ${diff > 0 ? `<div style="font-size:.76rem;color:var(--muted);margin-top:.4rem;">You will pay ₹${diff.toFixed(2)} extra to switch plans.</div>`
+               : `<div style="font-size:.76rem;color:var(--success);margin-top:.4rem;">You save ₹${Math.abs(diff).toFixed(2)} by switching to this plan.</div>`}
+  `;
+}
+
+async function cancelSub(){
+  if(!confirm('Are you sure you want to cancel your membership?')) return;
+  const r = await api('/api/modify/','PATCH',{action:'cancel'});
+  if(r.ok){ toast('Membership cancelled.'); setTimeout(()=>location.reload(),1500); }
+  else toast(r.data.error||'Failed to cancel','err');
+}
+</script>
+{% endblock %}

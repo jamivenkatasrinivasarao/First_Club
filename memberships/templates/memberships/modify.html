@@ -1,0 +1,203 @@
+{% extends 'memberships/base.html' %}
+{% block title %}— Update{% endblock %}
+{% block nav_mod %}active{% endblock %}
+
+{% block content %}
+<div class="page-title">✏️ Upgrde Subscription</div>
+<div class="page-sub">Upgrade or downgrade your tier, or switch to a different plan</div>
+
+{% if not subscription or not subscription.is_active %}
+<div class="card" style="text-align:center;padding:3rem;">
+  <div style="font-size:3rem;margin-bottom:1rem;">⚠️</div>
+  <div style="font-size:1.1rem;font-weight:700;color:#fff;margin-bottom:.5rem;">No Active Subscription</div>
+  <div style="color:var(--muted);margin-bottom:1.5rem;font-size:.9rem;">You need an active membership to modify it.</div>
+  <a href="/subscribe/" class="btn btn-primary">Get a Membership</a>
+</div>
+{% else %}
+
+<!-- CURRENT STATUS -->
+<div class="card" style="margin-bottom:1.5rem;background:rgba(255,107,53,.05);border-color:rgba(255,107,53,.2);">
+  <div style="display:flex;gap:2rem;flex-wrap:wrap;">
+    <div>
+      <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.3rem;">Current Plan</div>
+      <div style="font-size:1rem;font-weight:700;color:#fff;">{{ subscription.plan.get_name_display }} — ₹{{ subscription.plan.price }}</div>
+    </div>
+    <div>
+      <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.3rem;">Current Tier</div>
+      <div style="font-size:1rem;font-weight:700;color:#fff;">{{ subscription.tier.name }} (Rank {{ subscription.tier.rank }})</div>
+    </div>
+    <div>
+      <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:.3rem;">Expires</div>
+      <div style="font-size:1rem;font-weight:700;color:#fff;">{{ subscription.expiry_date|date:"d M Y" }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="g2">
+
+  <!-- ── TIER CHANGE ── -->
+  <div class="card">
+    <div class="card-title">⬆️ Change Tier</div>
+    <p style="color:var(--muted);font-size:.86rem;margin-bottom:1.2rem;">Upgrade to access better benefits or downgrade to save costs.</p>
+
+    <div style="display:flex;flex-direction:column;gap:.7rem;margin-bottom:1.3rem;">
+      {% for tier in tiers %}
+      {% with tn=tier.name|lower %}
+      <div class="select-card" id="mtier-{{ tier.id }}"
+           onclick="pickMTier({{ tier.id }},'{{ tier.name }}')"
+           style="display:flex;align-items:center;justify-content:space-between;padding:1rem 1.1rem;
+           {% if tier.id == subscription.tier.id %}border-color:var(--primary);background:rgba(255,107,53,.08);{% endif %}">
+        <div>
+          <div style="font-weight:700;color:{% if 'silver' in tn %}var(--silver){% elif 'gold' in tn %}var(--gold){% elif 'platinum' in tn %}var(--platinum){% else %}#fff{% endif %};">
+            {{ tier.name }}
+            {% if tier.id == subscription.tier.id %}<span style="font-size:.72rem;color:var(--muted);font-weight:400;margin-left:.4rem;">(current)</span>{% endif %}
+          </div>
+          <div style="font-size:.78rem;color:var(--muted);margin-top:.2rem;">{{ tier.discount_percentage }}% off
+            {% if tier.free_delivery %} · Free delivery{% endif %}
+            {% if tier.early_access %} · Early access{% endif %}
+            {% if tier.priority_support %} · Priority support{% endif %}
+          </div>
+        </div>
+        <div style="font-size:.8rem;color:var(--muted);">Rank {{ tier.rank }}</div>
+      </div>
+      {% endwith %}
+      {% endfor %}
+    </div>
+
+    <button class="btn btn-primary btn-block" id="tierBtn" onclick="changeTier()" disabled>Apply Tier Change</button>
+    <div id="tierResult" style="margin-top:.8rem;display:none;"></div>
+  </div>
+
+  <!-- ── PLAN SWITCH ── -->
+  <div class="card">
+    <div class="card-title">📅 Switch Plan</div>
+    <p style="color:var(--muted);font-size:.86rem;margin-bottom:1.2rem;">Switch your subscription duration. Pricing difference shown before confirming.</p>
+
+    <div style="display:flex;flex-direction:column;gap:.7rem;margin-bottom:1.3rem;">
+      {% for plan in plans %}
+      <div class="select-card" id="mplan-{{ plan.id }}"
+           onclick="pickMPlan({{ plan.id }},'{{ plan.get_name_display }}',{{ plan.price }},{{ plan.duration_days }})"
+           style="display:flex;align-items:center;justify-content:space-between;padding:1rem 1.1rem;
+           {% if plan.id == subscription.plan.id %}border-color:var(--primary);background:rgba(255,107,53,.08);{% endif %}">
+        <div>
+          <div style="font-weight:700;color:#fff;">{{ plan.get_name_display }}
+            {% if plan.id == subscription.plan.id %}<span style="font-size:.72rem;color:var(--muted);font-weight:400;margin-left:.4rem;">(current)</span>{% endif %}
+          </div>
+          <div style="font-size:.78rem;color:var(--muted);margin-top:.2rem;">{{ plan.duration_days }} days validity</div>
+        </div>
+        <div style="font-size:1.05rem;font-weight:700;color:var(--primary);">₹{{ plan.price }}</div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- COST DIFF -->
+    <div id="planDiff" style="display:none;padding:.9rem;background:var(--input);border-radius:9px;margin-bottom:1rem;font-size:.87rem;line-height:1.9;"></div>
+
+    <button class="btn btn-primary btn-block" id="planBtn" onclick="changePlan()" disabled>Confirm Plan Switch</button>
+    <div id="planResult" style="margin-top:.8rem;display:none;"></div>
+  </div>
+
+</div><!-- end g2 -->
+
+<!-- CANCEL -->
+<div class="card" style="margin-top:1.2rem;border-color:rgba(255,77,109,.2);background:rgba(255,77,109,.04);">
+  <div class="card-title" style="color:var(--danger);">⛔ Cancel Membership</div>
+  <p style="color:var(--muted);font-size:.87rem;margin-bottom:1.1rem;">Cancelling will deactivate your membership immediately. This cannot be undone.</p>
+  <button class="btn btn-danger" onclick="cancelSub()">✕ Cancel My Membership</button>
+  <div id="cancelResult" style="margin-top:.8rem;display:none;"></div>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+let selMTier=null, selMPlan=null, selMPlanPrice=0, selMPlanDays=0;
+const currentPlanPrice = {{ subscription.plan.price|default:0 }};
+
+function pickMTier(id, name){
+  document.querySelectorAll('[id^="mtier-"]').forEach(c=>c.classList.remove('active'));
+  document.getElementById('mtier-'+id).classList.add('active');
+  selMTier=id;
+  document.getElementById('tierBtn').disabled=false;
+  document.getElementById('tierBtn').textContent=`Apply → ${name} Tier`;
+}
+
+function pickMPlan(id, name, price, days){
+  document.querySelectorAll('[id^="mplan-"]').forEach(c=>c.classList.remove('active'));
+  document.getElementById('mplan-'+id).classList.add('active');
+  selMPlan=id; selMPlanPrice=price; selMPlanDays=days;
+  document.getElementById('planBtn').disabled=false;
+  // Show diff
+  const diff=price-currentPlanPrice;
+  const sign=diff>=0?'+':'';
+  const color=diff>0?'var(--warning)':'var(--success)';
+  const box=document.getElementById('planDiff');
+  box.style.display='block';
+  box.innerHTML=`
+    <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Current</span><span style="color:#fff;font-weight:600;">₹${currentPlanPrice}</span></div>
+    <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">New (${name})</span><span style="color:#fff;font-weight:600;">₹${price} / ${days}d</span></div>
+    <hr style="border:none;border-top:1px solid var(--border);margin:.4rem 0;"/>
+    <div style="display:flex;justify-content:space-between;">
+      <span style="color:var(--muted);">Difference</span>
+      <span style="font-weight:800;color:${color};">${sign}₹${Math.abs(diff).toFixed(2)}</span>
+    </div>
+    <div style="font-size:.76rem;color:var(--muted);margin-top:.3rem;">
+      ${diff>0?`You will pay ₹${diff.toFixed(2)} extra.`:`You save ₹${Math.abs(diff).toFixed(2)} by switching.`}
+    </div>`;
+}
+
+async function changeTier(){
+  if(!selMTier) return;
+  document.getElementById('tierBtn').disabled=true;
+  document.getElementById('tierBtn').textContent='Applying…';
+  const r=await api('/api/modify/','PATCH',{tier_id:selMTier});
+  const box=document.getElementById('tierResult');
+  box.style.display='block';
+  if(r.ok){
+    toast('Tier updated successfully!');
+    box.innerHTML=`<div class="alert alert-success">✅ Tier changed to <strong>${r.data.tier.name}</strong>. <a href="/" style="color:var(--success);">View Profile →</a></div>`;
+    setTimeout(()=>location.reload(),2000);
+  } else {
+    toast(r.data.error||'Failed',false);
+    box.innerHTML=`<div class="alert alert-error">❌ ${r.data.error}</div>`;
+    document.getElementById('tierBtn').disabled=false;
+    document.getElementById('tierBtn').textContent='Apply Tier Change';
+  }
+}
+
+async function changePlan(){
+  if(!selMPlan) return;
+  document.getElementById('planBtn').disabled=true;
+  document.getElementById('planBtn').textContent='Switching…';
+  const r=await api('/api/modify/','PATCH',{plan_id:selMPlan});
+  const box=document.getElementById('planResult');
+  box.style.display='block';
+  if(r.ok){
+    toast('Plan switched!');
+    box.innerHTML=`<div class="alert alert-success">✅ Switched to <strong>${r.data.plan.display}</strong>. New expiry: ${r.data.expiry_date}. <a href="/" style="color:var(--success);">View Profile →</a></div>`;
+    setTimeout(()=>location.reload(),2000);
+  } else {
+    toast(r.data.error||'Failed',false);
+    box.innerHTML=`<div class="alert alert-error">❌ ${r.data.error}</div>`;
+    document.getElementById('planBtn').disabled=false;
+    document.getElementById('planBtn').textContent='Confirm Plan Switch';
+  }
+}
+
+async function cancelSub(){
+  if(!confirm('Cancel your membership? This cannot be undone.')) return;
+  const r=await api('/api/modify/','PATCH',{action:'cancel'});
+  const box=document.getElementById('cancelResult');
+  box.style.display='block';
+  if(r.ok){
+    toast('Membership cancelled.');
+    box.innerHTML=`<div class="alert alert-error">Membership cancelled. <a href="/subscribe/" style="color:var(--danger);">Subscribe again →</a></div>`;
+    setTimeout(()=>window.location.href='/',2000);
+  } else {
+    toast(r.data.error||'Failed',false);
+    box.innerHTML=`<div class="alert alert-error">❌ ${r.data.error}</div>`;
+  }
+}
+</script>
+{% endblock %}
